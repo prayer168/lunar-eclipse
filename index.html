@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>月蝕模擬互動教學遊戲</title>
+  <style>
+    :root{
+      --bg1:#07111f;
+      --bg2:#0f1f3a;
+      --card:rgba(10,18,36,.88);
+      --line:rgba(255,255,255,.12);
+      --text:#eef4ff;
+      --soft:#b9c7e8;
+      --good:#58d68d;
+      --warn:#ffd166;
+      --bad:#ff7b7b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family:"Segoe UI","Microsoft JhengHei",sans-serif;
+      color:var(--text);
+      min-height:100vh;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255,255,255,.08) 1px, transparent 2px) 0 0/80px 80px,
+        radial-gradient(circle at 72% 38%, rgba(255,255,255,.05) 1px, transparent 2px) 0 0/120px 120px,
+        linear-gradient(180deg,var(--bg2),var(--bg1));
+    }
+    .wrap{max-width:1280px;margin:0 auto;padding:18px}
+    .topbar{
+      display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;
+      margin-bottom:14px;
+    }
+    h1{margin:0;font-size:clamp(1.7rem,3vw,2.5rem)}
+    .sub{color:var(--soft);margin-top:6px}
+    .badge{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06)}
+    .layout{display:grid;grid-template-columns:1.7fr 1fr;gap:18px}
+    @media (max-width:980px){.layout{grid-template-columns:1fr}}
+    .card{
+      background:var(--card);
+      border:1px solid var(--line);
+      border-radius:24px;
+      box-shadow:0 18px 40px rgba(0,0,0,.28);
+      overflow:hidden;
+      backdrop-filter:blur(10px);
+    }
+    .panel{padding:16px 18px}
+    canvas{
+      display:block;width:100%;height:auto;
+      background:
+        radial-gradient(circle at 82% 18%, rgba(255,255,255,.06) 1px, transparent 2px) 0 0/120px 120px,
+        radial-gradient(circle at 35% 66%, rgba(255,255,255,.05) 1px, transparent 2px) 0 0/150px 150px,
+        linear-gradient(180deg,#07101b,#03070f);
+      cursor:grab;
+      touch-action:none;
+    }
+    canvas.dragging{cursor:grabbing}
+    .task,.status,.box,.legend-item,.note{
+      border:1px solid var(--line);
+      background:rgba(255,255,255,.05);
+      border-radius:18px;
+      padding:12px 14px;
+    }
+    .task h3{margin:.1rem 0 .4rem;font-size:1.08rem}
+    .status{font-weight:700;line-height:1.55}
+    .success{background:rgba(88,214,141,.14);border-color:rgba(88,214,141,.36)}
+    .warning{background:rgba(255,209,102,.13);border-color:rgba(255,209,102,.32)}
+    .danger{background:rgba(255,123,123,.12);border-color:rgba(255,123,123,.3)}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+    button{
+      border:none;border-radius:14px;padding:10px 14px;font:inherit;color:var(--text);
+      background:#1d2f57;cursor:pointer;
+    }
+    button:hover{filter:brightness(1.08)}
+    .primary{background:#315fbb}
+    .muted{color:var(--soft)}
+    .slider{width:100%;accent-color:#8fb2ff}
+    .progress{height:14px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.08);border:1px solid var(--line)}
+    .fill{height:100%;width:0%;background:linear-gradient(90deg,#7ea9ff,#ffe07c);transition:.25s ease}
+    .score{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+    .num{display:block;font-size:1.5rem;font-weight:800;margin-top:4px}
+    .legend{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+    .teach{display:grid;gap:10px;margin-top:12px}
+    .teach button{background:#28406f;text-align:left}
+    .teach button.active{background:#3f62a8}
+    .footer-note{margin-top:14px;font-size:.94rem;color:var(--soft)}
+    .mini{font-size:.92rem;color:var(--soft)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>🌑 月蝕模擬互動教學遊戲</h1>
+        <div class="sub">拖曳月球，完成任務，理解月蝕形成條件、本影、半影與月全蝕。</div>
+      </div>
+      <div class="badge" id="modeLabel">模式：挑戰模式</div>
+    </div>
+
+    <div class="layout">
+      <section class="card">
+        <canvas id="scene" width="860" height="560"></canvas>
+      </section>
+
+      <aside class="card panel">
+        <div class="task">
+          <div class="badge" id="levelBadge">第 1 關 / 5</div>
+          <h3 id="taskTitle">任務：做出半影月蝕</h3>
+          <div class="muted" id="taskDesc">把月球拖到半影區，但不要整個進入本影區。</div>
+        </div>
+
+        <div id="statusBox" class="status warning" style="margin-top:12px">目前狀態：尚未形成月蝕。請拖曳月球觀察影子變化。</div>
+
+        <div class="row">
+          <button class="primary" id="checkBtn">檢查答案</button>
+          <button id="resetBtn">重設</button>
+          <button id="nextBtn">下一關</button>
+        </div>
+
+        <div class="row" style="margin-top:4px">
+          <button id="modeChallengeBtn" class="active">挑戰模式</button>
+          <button id="modeTeachBtn">教學模式</button>
+        </div>
+
+        <div style="margin-top:10px">光源大小（觀察影子變化）</div>
+        <input id="sunSlider" class="slider" type="range" min="90" max="180" value="120">
+
+        <div style="margin-top:10px">月球移動說明</div>
+        <div class="mini">可用滑鼠拖曳，或用鍵盤方向鍵微調位置。</div>
+
+        <div style="margin-top:14px">學習進度</div>
+        <div class="progress"><div class="fill" id="progressFill"></div></div>
+
+        <div class="score">
+          <div class="box">過關數<span class="num" id="clearNum">0</span></div>
+          <div class="box">得分<span class="num" id="scoreNum">0</span></div>
+          <div class="box">嘗試<span class="num" id="attemptNum">0</span></div>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item">☀️ 太陽：光源由左往右照射</div>
+          <div class="legend-item">🌍 地球：在中間投下影子</div>
+          <div class="legend-item">🌘 半影：較淡，形成半影月蝕</div>
+          <div class="legend-item">🌑 本影：最黑，進入越深越接近月全蝕</div>
+        </div>
+
+        <div class="teach">
+          <button data-info="0">教學提示 1：月蝕何時發生？</button>
+          <button data-info="1">教學提示 2：什麼是本影與半影？</button>
+          <button data-info="2">教學提示 3：為什麼不是每次滿月都有月蝕？</button>
+        </div>
+
+        <div class="note" id="infoBox" style="margin-top:12px">提示：月蝕發生時，地球會位在太陽和月球之間，月球進入地球的影子中。</div>
+
+        <div class="footer-note">建議玩法：先觀察，再預測，最後按「檢查答案」驗證想法。</div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const statusBox = document.getElementById('statusBox');
+    const taskTitle = document.getElementById('taskTitle');
+    const taskDesc = document.getElementById('taskDesc');
+    const levelBadge = document.getElementById('levelBadge');
+    const progressFill = document.getElementById('progressFill');
+    const clearNum = document.getElementById('clearNum');
+    const scoreNum = document.getElementById('scoreNum');
+    const attemptNum = document.getElementById('attemptNum');
+    const infoBox = document.getElementById('infoBox');
+    const modeLabel = document.getElementById('modeLabel');
+    const sunSlider = document.getElementById('sunSlider');
+
+    const world = {
+      sun: {x:95, y:280, r:60},
+      earth: {x:340, y:280, r:56},
+      moon: {x:610, y:170, r:24},
+      dragging:false,
+      dx:0,
+      dy:0,
+      sunValue:120
+    };
+
+    const tasks = [
+      {title:'任務：做出半影月蝕', desc:'把月球拖到半影區，但不要整個進入本影區。', target:'penumbra'},
+      {title:'任務：做出月全蝕', desc:'把整個月球拖進本影區，形成月全蝕。', target:'umbra-full'},
+      {title:'任務：做出偏月蝕', desc:'讓月球只部分碰到本影區。', target:'umbra-partial'},
+      {title:'任務：不要發生月蝕', desc:'把月球移到影子區之外。', target:'none'},
+      {title:'任務：自己找最佳位置', desc:'先預測，再把月球移到你認為最像月全蝕的位置。', target:'umbra-full'}
+    ];
+
+    const teachingTexts = [
+      '月蝕發生時，地球位在太陽和月球中間，月球進入地球的影子，所以我們看到月亮變暗。',
+      '本影是最黑的影子區，半影是較淡的影子區。月球進入本影越深，越接近月全蝕。',
+      '因為月球繞地球的軌道和地球繞太陽的平面有些傾斜，所以不是每次滿月都剛好排成一直線。'
+    ];
+
+    const state = {
+      level:0,
+      score:0,
+      attempts:0,
+      cleared:new Set(),
+      mode:'challenge'
+    };
+
+    function setInfo(index){
+      infoBox.textContent = teachingTexts[index];
+      document.querySelectorAll('.teach button').forEach((btn,i)=>btn.classList.toggle('active',i===index));
+    }
+
+    document.querySelectorAll('.teach button').forEach(btn=>{
+      btn.addEventListener('click', ()=> setInfo(Number(btn.dataset.info)));
+    });
+
+    function getPointer(e){
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+      const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+      return {x:x * (canvas.width/rect.width), y:y * (canvas.height/rect.height)};
+    }
+
+    function hitMoon(x,y){
+      return Math.hypot(x-world.moon.x,y-world.moon.y) <= world.moon.r;
+    }
+
+    function getShadowModel(x){
+      const distance = Math.max(1, x - world.earth.x);
+      const umbraHalf = Math.max(8, world.earth.r - distance * (world.earth.r - 10) / (canvas.width - world.earth.x));
+      const penumbraHalf = world.earth.r + distance * ((world.sunValue * 0.42) / 55);
+      return {centerY:world.earth.y, umbraHalf, penumbraHalf};
+    }
+
+    function getMoonState(){
+      const m = world.moon;
+      if(m.x <= world.earth.x + 5) return 'none';
+      const s = getShadowModel(m.x);
+      const dy = Math.abs(m.y - s.centerY);
+      if(dy + m.r <= s.umbraHalf) return 'umbra-full';
+      if(dy - m.r < s.umbraHalf) return 'umbra-partial';
+      if(dy - m.r < s.penumbraHalf) return 'penumbra';
+      return 'none';
+    }
+
+    function updateStatus(kind, checked=false){
+      let text='';
+      let cls='warning';
+      if(kind==='umbra-full'){
+        text = checked ? '判定結果：月球完全進入本影區，形成月全蝕。' : '目前狀態：月球已完全進入本影區。';
+        cls='success';
+      }else if(kind==='umbra-partial'){
+        text = checked ? '判定結果：月球部分進入本影區，形成偏月蝕。' : '目前狀態：月球碰到本影邊緣，接近偏月蝕。';
+        cls='warning';
+      }else if(kind==='penumbra'){
+        text = checked ? '判定結果：月球進入半影區，形成半影月蝕。' : '目前狀態：月球位於半影區。';
+        cls='success';
+      }else{
+        text = checked ? '判定結果：月球沒有進入地球影子，因此沒有月蝕。' : '目前狀態：尚未形成月蝕。請拖曳月球觀察影子變化。';
+        cls='danger';
+      }
+      statusBox.className = 'status ' + cls;
+      statusBox.textContent = text;
+    }
+
+    function updateHUD(){
+      const t = tasks[state.level];
+      levelBadge.textContent = `第 ${state.level+1} 關 / ${tasks.length}`;
+      taskTitle.textContent = t.title;
+      taskDesc.textContent = t.desc;
+      progressFill.style.width = `${state.cleared.size / tasks.length * 100}%`;
+      clearNum.textContent = state.cleared.size;
+      scoreNum.textContent = state.score;
+      attemptNum.textContent = state.attempts;
+      modeLabel.textContent = state.mode==='challenge' ? '模式：挑戰模式' : '模式：教學模式';
+      updateStatus(getMoonState(), false);
+    }
+
+    function resetMoon(){
+      const presets = [
+        {x:610,y:170},
+        {x:635,y:280},
+        {x:595,y:235},
+        {x:610,y:105},
+        {x:640,y:340}
+      ];
+      const p = presets[state.level];
+      world.moon.x = p.x;
+      world.moon.y = p.y;
+      draw();
+      updateStatus(getMoonState(), false);
+    }
+
+    function evaluate(){
+      const actual = getMoonState();
+      const target = tasks[state.level].target;
+      state.attempts += 1;
+      const ok = actual === target;
+      if(ok){
+        if(!state.cleared.has(state.level)){
+          state.cleared.add(state.level);
+          state.score += 100;
+        }else{
+          state.score += 20;
+        }
+      }else{
+        state.score = Math.max(0, state.score - 5);
+      }
+      updateStatus(actual, true);
+      updateHUD();
+      if(ok && state.cleared.size === tasks.length){
+        statusBox.className = 'status success';
+        statusBox.textContent = '恭喜完成全部任務！你已掌握半影月蝕、偏月蝕、月全蝕與不發生月蝕的差別。';
+      }
+    }
+
+    function nextLevel(){
+      state.level = (state.level + 1) % tasks.length;
+      resetMoon();
+      updateHUD();
+    }
+
+    function drawOrbit(){
+      ctx.save();
+      ctx.setLineDash([8,8]);
+      ctx.strokeStyle='rgba(255,255,255,.16)';
+      ctx.lineWidth=1.2;
+      ctx.beginPath();
+      ctx.ellipse(world.earth.x, world.earth.y, 270, 150, 0, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSun(){
+      const s = world.sun;
+      const halo = ctx.createRadialGradient(s.x,s.y,s.r*.2,s.x,s.y,s.r*2.2);
+      halo.addColorStop(0,'rgba(255,240,178,.96)');
+      halo.addColorStop(.38,'rgba(255,214,110,.55)');
+      halo.addColorStop(1,'rgba(255,214,110,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,s.r*2.2,0,Math.PI*2);
+      ctx.fill();
+
+      const core = ctx.createRadialGradient(s.x-8,s.y-10,6,s.x,s.y,s.r);
+      core.addColorStop(0,'#fff7c9');
+      core.addColorStop(1,'#ffd76a');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    function drawShadow(){
+      const e = world.earth;
+      const x0 = e.x + e.r;
+      const x1 = canvas.width - 10;
+      const s0 = getShadowModel(x0);
+      const s1 = getShadowModel(x1);
+
+      ctx.beginPath();
+      ctx.moveTo(x0,e.y - s0.penumbraHalf);
+      ctx.lineTo(x1,e.y - s1.penumbraHalf);
+      ctx.lineTo(x1,e.y + s1.penumbraHalf);
+      ctx.lineTo(x0,e.y + s0.penumbraHalf);
+      ctx.closePath();
+      const g1 = ctx.createLinearGradient(x0,0,x1,0);
+      g1.addColorStop(0,'rgba(160,170,205,.2)');
+      g1.addColorStop(1,'rgba(120,130,165,.05)');
+      ctx.fillStyle = g1;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(x0,e.y - s0.umbraHalf);
+      ctx.lineTo(x1,e.y - s1.umbraHalf);
+      ctx.lineTo(x1,e.y + s1.umbraHalf);
+      ctx.lineTo(x0,e.y + s0.umbraHalf);
+      ctx.closePath();
+      const g2 = ctx.createLinearGradient(x0,0,x1,0);
+      g2.addColorStop(0,'rgba(16,18,28,.82)');
+      g2.addColorStop(1,'rgba(26,30,46,.3)');
+      ctx.fillStyle = g2;
+      ctx.fill();
+    }
+
+    function drawEarth(){
+      const e = world.earth;
+      const grd = ctx.createRadialGradient(e.x-14,e.y-18,4,e.x,e.y,e.r);
+      grd.addColorStop(0,'#85d7ff');
+      grd.addColorStop(.55,'#3f82d6');
+      grd.addColorStop(1,'#18315c');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y,e.r,0,Math.PI*2);
+      ctx.fill();
+
+      ctx.fillStyle='rgba(124,212,139,.9)';
+      ctx.beginPath();
+      ctx.ellipse(e.x-5,e.y-12,18,10,.35,0,Math.PI*2);
+      ctx.ellipse(e.x+16,e.y+16,13,8,-.25,0,Math.PI*2);
+      ctx.ellipse(e.x-18,e.y+18,10,6,.8,0,Math.PI*2);
+      ctx.fill();
+    }
+
+    function drawMoon(){
+      const m = world.moon;
+      const stateKind = getMoonState();
+      const base = ctx.createRadialGradient(m.x-5,m.y-7,4,m.x,m.y,m.r);
+      base.addColorStop(0,'#f6f7fb');
+      base.addColorStop(1,'#c7cedb');
+      ctx.fillStyle=base;
+      ctx.beginPath();
+      ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
+      ctx.fill();
+
+      if(stateKind!=='none'){
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
+        ctx.clip();
+        let a = .28;
+        if(stateKind==='umbra-partial') a=.5;
+        if(stateKind==='umbra-full') a=.8;
+        const over = ctx.createRadialGradient(m.x+10,m.y,2,m.x,m.y,m.r+12);
+        over.addColorStop(0,`rgba(90,36,36,${a*.7})`);
+        over.addColorStop(1,`rgba(18,16,25,${a})`);
+        ctx.fillStyle=over;
+        ctx.fillRect(m.x-m.r-4,m.y-m.r-4,m.r*2+8,m.r*2+8);
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = stateKind==='umbra-full' ? 'rgba(255,182,120,.95)' : 'rgba(255,255,255,.22)';
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      ctx.arc(m.x,m.y,m.r,0,Math.PI*2);
+      ctx.stroke();
+    }
+
+    function drawLabels(){
+      ctx.fillStyle='rgba(255,255,255,.87)';
+      ctx.font='700 18px "Segoe UI","Microsoft JhengHei",sans-serif';
+      ctx.fillText('太陽', world.sun.x-18, world.sun.y+world.sun.r+28);
+      ctx.fillText('地球', world.earth.x-18, world.earth.y+world.earth.r+28);
+      ctx.fillText('月球', world.moon.x-18, world.moon.y+world.moon.r+28);
+      ctx.font='600 15px "Segoe UI","Microsoft JhengHei",sans-serif';
+      ctx.fillStyle='rgba(255,255,255,.72)';
+      ctx.fillText('半影', world.earth.x+178, world.earth.y-80);
+      ctx.fillText('本影', world.earth.x+188, world.earth.y+6);
+    }
+
+    function drawGuideText(){
+      if(state.mode !== 'teach') return;
+      ctx.fillStyle='rgba(255,255,255,.9)';
+      ctx.font='600 18px "Segoe UI","Microsoft JhengHei",sans-serif';
+      ctx.fillText('教學模式：拖曳月球，直接觀察是否進入半影或本影', 18, 32);
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      drawSun();
+      drawOrbit();
+      drawShadow();
+      drawEarth();
+      drawMoon();
+      drawLabels();
+      drawGuideText();
+    }
+
+    function startDrag(e){
+      const p = getPointer(e);
+      if(hitMoon(p.x,p.y)){
+        world.dragging=true;
+        world.dx=p.x-world.moon.x;
+        world.dy=p.y-world.moon.y;
+        canvas.classList.add('dragging');
+      }
+    }
+
+    function moveDrag(e){
+      if(!world.dragging) return;
+      const p = getPointer(e);
+      world.moon.x = Math.max(24, Math.min(canvas.width-24, p.x-world.dx));
+      world.moon.y = Math.max(24, Math.min(canvas.height-24, p.y-world.dy));
+      updateStatus(getMoonState(), false);
+      draw();
+    }
+
+    function endDrag(){
+      world.dragging=false;
+      canvas.classList.remove('dragging');
+    }
+
+    canvas.addEventListener('mousedown',startDrag);
+    window.addEventListener('mousemove',moveDrag);
+    window.addEventListener('mouseup',endDrag);
+    canvas.addEventListener('touchstart',startDrag,{passive:true});
+    window.addEventListener('touchmove',moveDrag,{passive:true});
+    window.addEventListener('touchend',endDrag);
+
+    window.addEventListener('keydown',e=>{
+      const step = e.shiftKey ? 10 : 4;
+      let used=true;
+      if(e.key==='ArrowLeft') world.moon.x -= step;
+      else if(e.key==='ArrowRight') world.moon.x += step;
+      else if(e.key==='ArrowUp') world.moon.y -= step;
+      else if(e.key==='ArrowDown') world.moon.y += step;
+      else used=false;
+      if(used){
+        world.moon.x=Math.max(24,Math.min(canvas.width-24,world.moon.x));
+        world.moon.y=Math.max(24,Math.min(canvas.height-24,world.moon.y));
+        updateStatus(getMoonState(), false);
+        draw();
+      }
+    });
+
+    document.getElementById('checkBtn').addEventListener('click', ()=>{
+      if(state.mode==='teach'){
+        updateStatus(getMoonState(), true);
+      }else{
+        evaluate();
+      }
+    });
+    document.getElementById('resetBtn').addEventListener('click', resetMoon);
+    document.getElementById('nextBtn').addEventListener('click', nextLevel);
+
+    document.getElementById('modeChallengeBtn').addEventListener('click', ()=>{
+      state.mode='challenge';
+      document.getElementById('modeChallengeBtn').classList.add('active');
+      document.getElementById('modeTeachBtn').classList.remove('active');
+      updateHUD();
+      draw();
+    });
+
+    document.getElementById('modeTeachBtn').addEventListener('click', ()=>{
+      state.mode='teach';
+      document.getElementById('modeTeachBtn').classList.add('active');
+      document.getElementById('modeChallengeBtn').classList.remove('active');
+      updateHUD();
+      draw();
+    });
+
+    sunSlider.addEventListener('input', e=>{
+      world.sunValue = Number(e.target.value);
+      world.sun.r = world.sunValue/2;
+      updateStatus(getMoonState(), false);
+      draw();
+    });
+
+    setInfo(0);
+    resetMoon();
+    updateHUD();
+    draw();
+  </script>
+</body>
+</html>
